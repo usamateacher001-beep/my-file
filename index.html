@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My File Library</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#14213d;--muted:#5b6785;--line:#e3e7f1;--accent:#0f766e;--accent2:#f59e0b}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--card:#16213a;--text:#e8edf8;--muted:#9aa8c7;--line:#26324d;--accent:#2dd4bf;--accent2:#fbbf24}}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+header{padding:28px 0 8px}
+h1{margin:0;font-size:clamp(1.6rem,4vw,2.2rem)}
+header p{margin:6px 0 0;color:var(--muted)}
+input[type=text]{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit;margin:16px 0}
+button,.btn{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 16px;background:var(--accent);color:#fff;font-weight:600;text-decoration:none;display:inline-block}
+@media (prefers-color-scheme:dark){button,.btn{color:#06201d}}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{background:var(--card);border:1px solid var(--line);color:var(--text);padding:6px 14px;border-radius:999px;font-weight:500}
+.chip.on{background:var(--accent2);border-color:var(--accent2);color:#1c1300}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.ext{width:46px;height:46px;border-radius:12px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.8rem}
+@media (prefers-color-scheme:dark){.ext{color:#06201d}}
+.card h3{margin:4px 0 0;font-size:1rem;word-break:break-word}
+.meta{color:var(--muted);font-size:.85rem}
+.actions{margin-top:auto;display:flex;gap:8px;padding-top:8px;flex-wrap:wrap}
+.status{color:var(--muted);text-align:center;padding:30px 10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>My File Library</h1>
+    <p>Everything I have made, in one place. Search, open or download any file.</p>
+  </header>
+  <input type="text" id="search" placeholder="Search files...">
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+  <div class="status" id="status">Loading...</div>
+</div>
+
+<script>
+// Normally leave these empty: on a github.io address the site finds your repository by itself.
+// If you use your own domain name, fill them in, e.g. OWNER="myname", REPO="my-files".
+var OWNER = "", REPO = "";
+
+var items=[], cat="All";
+var $=function(i){return document.getElementById(i)};
+
+(function detect(){
+  if(OWNER&&REPO)return;
+  var h=location.hostname;
+  if(/\.github\.io$/.test(h)){
+    OWNER=h.split(".")[0];
+    REPO=location.pathname.split("/")[1]||(OWNER+".github.io");
+  }
+})();
+
+function size(b){return b<1048576?Math.max(1,Math.round(b/1024))+" KB":(b/1048576).toFixed(1)+" MB"}
+function ext(n){var m=/\.([a-z0-9]+)$/i.exec(n);return m?m[1].toUpperCase().slice(0,4):"FILE"}
+function enc(p){return p.split("/").map(encodeURIComponent).join("/")}
+function api(path){
+  return fetch("https://api.github.com/repos/"+OWNER+"/"+REPO+"/contents/"+enc(path)).then(function(r){
+    if(r.status===404)return [];
+    if(!r.ok)throw new Error("limit");
+    return r.json();
+  });
+}
+function visible(e){return e.name.charAt(0)!=="."&&!/^readme/i.test(e.name)}
+
+function render(){
+  var q=$("search").value.trim().toLowerCase(), cats=["All"];
+  items.forEach(function(i){if(cats.indexOf(i.category)<0)cats.push(i.category)});
+  $("chips").textContent="";
+  cats.forEach(function(c){var b=document.createElement("button");b.className="chip"+(c===cat?" on":"");b.textContent=c;b.onclick=function(){cat=c;render()};$("chips").appendChild(b)});
+  var shown=items.filter(function(i){return (cat==="All"||i.category===cat)&&(!q||i.name.toLowerCase().indexOf(q)>=0||i.category.toLowerCase().indexOf(q)>=0)});
+  $("grid").textContent="";
+  shown.forEach(function(i){
+    var c=document.createElement("div");c.className="card";
+    var e=document.createElement("div");e.className="ext";e.textContent=ext(i.name);
+    var h=document.createElement("h3");h.textContent=i.name;
+    var m=document.createElement("div");m.className="meta";m.textContent=i.category+" · "+size(i.size);
+    var a=document.createElement("div");a.className="actions";
+    var url=enc(i.path);
+    var o=document.createElement("a");o.className="btn";o.textContent="Open";o.href=url;o.target="_blank";o.rel="noopener";
+    var d=document.createElement("a");d.className="btn";d.textContent="Download";d.href=url;d.setAttribute("download",i.name);
+    a.appendChild(o);a.appendChild(d);
+    c.appendChild(e);c.appendChild(h);c.appendChild(m);c.appendChild(a);$("grid").appendChild(c);
+  });
+  $("status").textContent=shown.length?"":(items.length?"No files match your search.":"No files yet.");
+}
+
+function load(){
+  if(!OWNER||!REPO){$("status").textContent="Set OWNER and REPO at the top of the script in index.html.";return}
+  var key="lib:"+OWNER+"/"+REPO;
+  try{var c=JSON.parse(localStorage.getItem(key)||"null");if(c&&Date.now()-c.t<300000){items=c.items;render();return}}catch(e){}
+  api("files").then(function(top){
+    var list=[],jobs=[];
+    top.filter(visible).forEach(function(e){
+      if(e.type==="file")list.push({name:e.name,path:e.path,size:e.size,category:"General"});
+      else if(e.type==="dir")jobs.push(api(e.path).then(function(sub){
+        sub.filter(function(s){return s.type==="file"&&visible(s)}).forEach(function(s){list.push({name:s.name,path:s.path,size:s.size,category:e.name})});
+      }));
+    });
+    return Promise.all(jobs).then(function(){return list});
+  }).then(function(list){
+    items=list.sort(function(a,b){return a.category.localeCompare(b.category)||a.name.localeCompare(b.name)});
+    try{localStorage.setItem(key,JSON.stringify({t:Date.now(),items:items}))}catch(e){}
+    render();
+  }).catch(function(){$("status").textContent="Could not load the files right now. Please try again in a few minutes."});
+}
+$("search").addEventListener("input",render);
+load();
+</script>
+</body>
+</html>
